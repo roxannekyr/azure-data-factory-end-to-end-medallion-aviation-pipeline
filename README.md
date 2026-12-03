@@ -62,7 +62,7 @@ The diagram above shows two paths.
 
 ## Gold business views
 
-Each view answers one business question at its own grain and is written to its own folder in the `gold` container. All four are built from the bookings fact, so they can be checked against the same Silver figures (see [Validation](#validation)).
+Each view answers one business question at its own grain and is written to its own folder in the `gold` container. All four are built from the bookings fact, so they can be checked against the same Silver figures .
 
 | View | Business question | Grain | Main transforms |
 |---|---|---|---|
