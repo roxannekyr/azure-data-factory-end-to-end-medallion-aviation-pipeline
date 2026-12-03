@@ -84,29 +84,19 @@ Each view answers one business question at its own grain and is written to its o
 | 3 | `SQLtoDatalake` | `bronze/sql` | 55s |
 | 4 | `Pipeline Alert` (Web activity) | Logic App email | 15s |
 
-<details>
-<summary>Screenshots: Bronze run and storage</summary>
-
 ![parent_pipeline run: three Execute Pipeline activities and the alert, all succeeded](docs/bronze-parent-pipeline-run.png)
 
 ![Storage account with bronze, silver and gold containers](docs/storage-containers.png)
 
 ![Bronze container folders: github, monitor, onprem, sql](docs/storage-bronze.png)
 
-</details>
-
 ### Silver: cleaning and Delta upserts
 
 `SilverLayer` runs the `DataTransformation` mapping data flow: five streams, one per entity. Each stream reads its Bronze folder, cleans it with Select, Derived Column and, where needed, Filter transforms, then passes through Alter Row so the Delta sink can upsert on the entity key. The output is five Delta tables, from 9 rows (passengers) to 1,000 rows (bookings).
 
-<details>
-<summary>Screenshots: Silver run and storage</summary>
-
 ![SilverLayer pipeline run succeeded](docs/silver-pipeline-run.png)
 
 ![Silver container folders: APIsource, DimAirline, DimFlight, DimPassenger, sqlsource](docs/storage-silver.png)
-
-</details>
 
 ### Gold: business views
 
@@ -120,9 +110,6 @@ Each view answers one business question at its own grain and is written to its o
 6. Build the flights view in its own stream: the fact joined to flights, aggregated per `flight_id`, ranked with `denseRank()` in a Window and filtered to the top 5.
 7. Write each view to its own folder in `gold`.
 
-<details>
-<summary>Screenshots: Gold run and storage</summary>
-
 ![GoldLayer pipeline run succeeded in 5m 38s](docs/gold-pipeline-run.png)
 
 ![Gold container folders: BusinessViewAirlines, BusinessViewAirports, BusinessViewFlights, BusinessViewPassengers](docs/storage-gold.png)
@@ -130,8 +117,6 @@ Each view answers one business question at its own grain and is written to its o
 <!-- TODO(add): screenshot of the full DataServing data flow canvas, then uncomment:
 ![DataServing mapping data flow](docs/gold-data-flow.png)
 -->
-
-</details>
 
 ### Orchestration and alerting
 
@@ -158,13 +143,8 @@ Each step depends on the previous one succeeding, so the alert runs only when al
 
 <!-- TODO(verify): activity names above must match the Execute Pipeline activities in parent_pipeline. Once the failure alert exists, rewrite the paragraph above as built. -->
 
-<details>
-<summary>Screenshots: Logic App and alert email</summary>
-
 ![Logic App: When an HTTP request is received, then Send an email (V2)](docs/logic-app-designer.png)
 
 ![Logic App run history: run succeeded in 1.02 seconds](docs/logic-app-run-history.png)
 
 ![Alert email with pipeline name, status, run ID and error message](docs/alert-email.png)
-
-</details>
