@@ -84,19 +84,24 @@ Each view answers one business question at its own grain and is written to its o
 | 3 | `SQLtoDatalake` | `bronze/sql` | 55s |
 | 4 | `Pipeline Alert` (Web activity) | Logic App email | 15s |
 
-![parent_pipeline run: three Execute Pipeline activities and the alert, all succeeded](docs/bronze-parent-pipeline-run.png)
-
-![Storage account with bronze, silver and gold containers](docs/storage-containers.png)
-
-![Bronze container folders: github, monitor, onprem, sql](docs/storage-bronze.png)
+<p align="center">
+  <img src="docs/bronze-parent-pipeline-run.png" width="70%" alt="parent_pipeline run: three Execute Pipeline activities and the alert, all succeeded">
+</p>
+<p align="center">
+  <img src="docs/storage-containers.png" width="45%" alt="Storage account with bronze, silver and gold containers">
+  <img src="docs/storage-bronze.png" width="52%" alt="Bronze container folders: github, monitor, onprem, sql">
+</p>
+<p align="center"><sub>parent_pipeline debug run · storage account containers · bronze folders</sub></p>
 
 ### Silver: cleaning and Delta upserts
 
 `SilverLayer` runs the `DataTransformation` mapping data flow: five streams, one per entity. Each stream reads its Bronze folder, cleans it with Select, Derived Column and, where needed, Filter transforms, then passes through Alter Row so the Delta sink can upsert on the entity key. The output is five Delta tables, from 9 rows (passengers) to 1,000 rows (bookings).
 
-![SilverLayer pipeline run succeeded](docs/silver-pipeline-run.png)
-
-![Silver container folders: APIsource, DimAirline, DimFlight, DimPassenger, sqlsource](docs/storage-silver.png)
+<p align="center">
+  <img src="docs/silver-pipeline-run.png" width="55%" alt="SilverLayer pipeline run succeeded">
+  <img src="docs/storage-silver.png" width="42%" alt="Silver container folders: APIsource, DimAirline, DimFlight, DimPassenger, sqlsource">
+</p>
+<p align="center"><sub>SilverLayer debug run · silver folders</sub></p>
 
 ### Gold: business views
 
@@ -110,12 +115,14 @@ Each view answers one business question at its own grain and is written to its o
 6. Build the flights view in its own stream: the fact joined to flights, aggregated per `flight_id`, ranked with `denseRank()` in a Window and filtered to the top 5.
 7. Write each view to its own folder in `gold`.
 
-![GoldLayer pipeline run succeeded in 5m 38s](docs/gold-pipeline-run.png)
-
-![Gold container folders: BusinessViewAirlines, BusinessViewAirports, BusinessViewFlights, BusinessViewPassengers](docs/storage-gold.png)
+<p align="center">
+  <img src="docs/gold-pipeline-run.png" width="48%" alt="GoldLayer pipeline run succeeded in 5m 38s">
+  <img src="docs/storage-gold.png" width="49%" alt="Gold container folders: BusinessViewAirlines, BusinessViewAirports, BusinessViewFlights, BusinessViewPassengers">
+</p>
+<p align="center"><sub>GoldLayer debug run · gold folders, one per business view</sub></p>
 
 <!-- TODO(add): screenshot of the full DataServing data flow canvas, then uncomment:
-![DataServing mapping data flow](docs/gold-data-flow.png)
+<p align="center"><img src="docs/gold-data-flow.png" width="85%" alt="DataServing mapping data flow"></p>
 -->
 
 ### Orchestration and alerting
@@ -143,8 +150,11 @@ Each step depends on the previous one succeeding, so the alert runs only when al
 
 <!-- TODO(verify): activity names above must match the Execute Pipeline activities in parent_pipeline. Once the failure alert exists, rewrite the paragraph above as built. -->
 
-![Logic App: When an HTTP request is received, then Send an email (V2)](docs/logic-app-designer.png)
-
-![Logic App run history: run succeeded in 1.02 seconds](docs/logic-app-run-history.png)
-
-![Alert email with pipeline name, status, run ID and error message](docs/alert-email.png)
+<p align="center">
+  <img src="docs/logic-app-designer.png" width="53%" alt="Logic App: When an HTTP request is received, then Send an email (V2)">
+  <img src="docs/alert-email.png" width="44%" alt="Alert email with pipeline name, status, run ID and error message">
+</p>
+<p align="center">
+  <img src="docs/logic-app-run-history.png" width="85%" alt="Logic App run history: run succeeded in 1.02 seconds">
+</p>
+<p align="center"><sub>Logic App workflow · alert email · Logic App run history</sub></p>
