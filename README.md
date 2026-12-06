@@ -40,7 +40,7 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 - Platinum passengers are 21% of passengers and bring 32.0% of revenue, and loyalty is weak: no passenger gives a single airline more than 70% of their spend.
  
 > [!NOTE]
-> The bookings are sample data with evenly spread demand, so low concentration is the expected result. On production data the same views would show where concentration sits.
+> The bookings is a synthetic sample dataset with evenly spread demand, so low concentration is the expected result. On production data the same views would show where concentration sits.
  
 <details>
 <summary>Sample output: the five highest-revenue services</summary>
