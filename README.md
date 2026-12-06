@@ -144,7 +144,7 @@ A sink only inserts by default, so every rerun would duplicate rows. Alter Row m
   <img src="docs/silver-run.png" width="75%" alt="SilverLayer debug run: the SilverDataFlow activity succeeded">
 </p>
 
-### Gold: one conformed stream, four views. Each of the Gold views is an aggregate Data Mart
+### Gold: Each Gold view is an aggregate data mart: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
 
 `GoldLayer` runs the `DataServing` mapping data flow. The bookings fact joins all five dimensions with left outer joins into one conformed stream, which branches into the four views.
 
