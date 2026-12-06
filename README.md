@@ -69,7 +69,7 @@ A `service_id` combines the origin airport, destination airport and airline IDs.
 
 ### Factory inventory
 
-Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic mapping in the Bronze ingestion that `parent_pipeline` runs. Around them sit two mapping data flows, 14 datasets and one Logic App.
+Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic mapping in the Bronze ingestion that parent_pipeline runs. Around them sit two mapping data flows (one each for Silver and Gold) and 14 datasets. One Logic App, created for the Bronze layer, sends the ingestion alert.
 
 | Item | Type | Role |
 |---|---|---|
