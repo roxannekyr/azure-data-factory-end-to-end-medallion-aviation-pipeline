@@ -2,57 +2,63 @@
 
 # Azure Data Factory End-to-End Medallion Aviation Pipeline
 
-**Three sources, three medallion layers, four business views that reconcile to the last booking.**
+**Airline spend analytics for a corporate travel agency: three source systems, three medallion layers, four business views that reconcile to the last booking.**
 
 Azure Data Factory · ADLS Gen2 · Delta Lake · Azure SQL · Logic Apps
 
 </div>
-
-Airline bookings arrive from three places: files on a private network, an Azure SQL database and a REST API. Azure Data Factory lands them raw in ADLS Gen2, Silver enforces a typed contract in Delta tables, and Gold publishes four business views: who leads each route, which airlines and airports carry the network, and which passengers are worth the most. Every view reconciles to the 1,000 bookings and 551,888 in revenue held in Silver.
 
 <p align="center">
   <img src="docs/architecture.png" width="100%" alt="Architecture: on-prem files through a self-hosted integration runtime, Azure SQL and a REST API land in Bronze on ADLS Gen2; a mapping data flow upserts them into Silver as Delta; joins, aggregates and window ranks build four Gold business views for Power BI; parent_pipeline orchestrates the Bronze ingestion and calls a Logic App email alert on success">
 </p>
 <p align="center"><sub>parent_pipeline orchestrates the Bronze ingestion only; SilverLayer and GoldLayer run as their own pipelines. Power BI is the intended consumer, and the report is the next build.</sub></p>
 
-## At a glance
+## The problem
 
-- **Hybrid ingestion:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
-- **Silver contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
-- **Gold:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
-- **Checked after every run:** a validation data flow fails the run if any Gold view stops reconciling to Silver <!-- VERIFY: build ValidateGold first -->
-- **Alerting:** after the last Bronze ingestion, a Logic App emails the run status
+**Scenario.** A corporate travel agency books long-haul trips for its clients across ten hub airports and ten airlines. Once a year its account team negotiates airline deals, and it needs answers it can defend:
+
+1. Which airlines carry our clients' spend, and at what price?
+2. Which routes are contestable, and which does one airline own?
+3. Which hubs matter, and who controls them?
+4. Which travellers drive the volume, and which airline gets their loyalty?
+
+The data sits in three systems: booking records in Azure SQL, reference files on the agency's own network, and an airports feed served over a REST API. None of it arrives clean.
+
+## What the pipeline delivers
+
+- **{{bookings}} bookings** from {{first_month}} to {{last_month}} for {{passengers}} travellers, landed from all three systems into ADLS Gen2
+- **Incremental loads:** the second run moved only the {{batch2_bookings}} bookings added since the first
+- **A Silver contract** that fixes text keys, mixed country casing, padded values and duplicate columns before anything reaches Gold
+- **Four Gold views**, one per question, rebuilt from Silver on every run
+- **Reconciled after every run:** a validation data flow fails the run if any view drifts from Silver <!-- VERIFY: build ValidateGold first -->
+- **Alerting:** a Logic App emails the outcome of every Bronze ingestion
 
 ## What the Gold views answer
 
-| Business question | View | One row per | Rows | Built with |
+| Question | View | One row per | Rows | Built with |
 |---|---|---|---:|---|
-| Which airline leads each route, and how concentrated is the route? | `BusinessViewFlights` | service (route and airline) | 609 | route rank and share, route HHI, network Pareto (ABC), top-5 flag |
-| Which airlines win share, and at what price? | `BusinessViewAirlines` | airline | 10 | revenue rank, market share, fare index, routes served and led |
-| Which airports are hubs, and does one airline dominate them? | `BusinessViewAirports` | airport | 10 | traffic rank, net flow, airline concentration (HHI) |
-| Which passengers are worth the most, and who owns their wallet? | `BusinessViewPassengers` | passenger | 100 | RFM scores and value tier, top airline, share of wallet |
+| Which airlines carry the spend, and at what price? | `BusinessViewAirlines` | airline | 10 | revenue rank, market share, fare index, routes served and led |
+| Which routes are contestable, and which are owned? | `BusinessViewFlights` | service (route and airline) | {{services}} | route rank and share, route HHI, network Pareto (ABC), top-5 flag |
+| Which hubs matter, and who controls them? | `BusinessViewAirports` | airport | 10 | traffic rank, net flow, airline concentration (HHI) |
+| Which travellers drive the volume, and who gets their loyalty? | `BusinessViewPassengers` | traveller | {{passengers}} | RFM scores and value tier, top airline, share of wallet |
 
 **What the data says**
 
-- Revenue is spread thin: it takes 353 of 609 services (58%) to reach 80% of revenue, and no airline holds more than 12.2% of the market.
-- Revenue and route leadership diverge: Delta Airlines leads 14 of 90 routes, more than any other airline, while Air France earns the most revenue and leads 9.
-- Route concentration varies more than threefold: HHI runs from 1,132 on Sydney to London (10 carriers) to 3,934 on Tokyo to Paris (3 carriers).
-- No airline dominates an airport: the highest airline share at any airport is 18.2%, Emirates at New York.
-- Platinum passengers are 21% of passengers and bring 32.0% of revenue, and loyalty is weak: no passenger gives a single airline more than 70% of their spend.
+<!-- Fill every slot from the Gold views of the published run. Keep a finding only if its numbers support it. -->
 
-> [!NOTE]
-> The bookings are sample data with evenly spread demand, so low concentration is the expected result. On production data the same views would show where concentration sits.
+- **Spend concentrates.** {{a_services}} of {{services}} services ({{a_pct}}) carry 80% of revenue, so deals on a short list of routes cover most of the spend.
+- **Size and leadership diverge.** {{top_revenue_airline}} earns the most revenue with a {{top_share}} market share, while {{most_routes_airline}} leads the most routes: {{most_routes}} of {{routes}}.
+- **Some routes are contestable, some are owned.** Route HHI runs from {{hhi_min}} on {{hhi_min_route}} to {{hhi_max}} on {{hhi_max_route}}.
+- **Hubs belong to their home airline.** {{hub_airline}} holds {{hub_share}} of departures at {{hub_city}}.
+- **A minority drives the volume.** Platinum travellers are {{platinum_pct}} of travellers and bring {{platinum_rev_pct}} of revenue.
 
 <details>
 <summary>Sample output: the five highest-revenue services</summary>
 
+<!-- Paste the five is_top5 rows from BusinessViewFlights, ordered by network_rank -->
+
 | Service | Route | Airline | Bookings | Revenue | Route share | Route HHI |
 |---|---|---|---:|---:|---:|---:|
-| 9-5-8 | Frankfurt to Toronto | British Airways | 5 | 3,081 | 46.8% | 2,875 |
-| 1-8-7 | New York to Dubai | Emirates | 6 | 2,949 | 53.0% | 3,556 |
-| 10-6-1 | Sydney to Paris | United Airlines | 4 | 2,904 | 41.0% | 2,857 |
-| 3-1-3 | Mumbai to New York | Delta Airlines | 5 | 2,892 | 31.4% | 1,972 |
-| 7-2-6 | Tokyo to London | Air France | 5 | 2,872 | 39.3% | 2,730 |
 
 A `service_id` combines the origin airport, destination airport and airline IDs.
 
@@ -62,11 +68,11 @@ A `service_id` combines the origin airport, destination airport and airline IDs.
 
 | Entity | Source | Bronze | Silver (Delta) | Rows | Role in Gold |
 |---|---|---|---|---:|---|
-| Bookings | Azure SQL, incremental | `sql/` | `sqlsource/` | 1,000 | fact, one row per booking, January to July 2025 |
+| Bookings | Azure SQL, incremental | `sql/` | `sqlsource/` | {{bookings}} | fact, one row per booking |
 | Airports | REST API, JSON | `github/` | `APIsource/` | 10 | role-playing dimension: origin and destination |
 | Airlines | on-prem files | `onprem/` | `DimAirline/` | 10 | dimension |
-| Flights | on-prem files | `onprem/` | `DimFlight/` | 10 | dimension |
-| Passengers | on-prem files | `onprem/` | `DimPassenger/` | 9 | dimension |
+| Flights | on-prem files | `onprem/` | `DimFlight/` | {{flights}} | dimension |
+| Travellers | on-prem files | `onprem/` | `DimPassenger/` | {{traveller_profiles}} | dimension |
 
 <details>
 <summary>Factory inventory</summary>
@@ -79,7 +85,7 @@ A `service_id` combines the origin airport, destination airport and airline IDs.
 | `SQLtoDatalakeIncremental` | Pipeline | Copies bookings added since the last load from Azure SQL <!-- VERIFY: exact pipeline name after the rename --> |
 | `helper_pipeline_for_dynamic_mapping` | Pipeline | <!-- VERIFY: what it does and which pipeline calls it, or delete it from the factory --> |
 | `SilverLayer` | Pipeline | Runs the `DataTransformation` data flow |
-| `GoldLayer` | Pipeline | Runs the `DataServing` data flow |
+| `GoldLayer` | Pipeline | Runs the `DataServing` data flow, then `ValidateGold` |
 | `DataTransformation` | Mapping data flow | Bronze to Silver: one stream per entity |
 | `DataServing` | Mapping data flow | Silver to Gold: one conformed stream, four views |
 | `ValidateGold` | Mapping data flow | Totals each Gold view against the Silver fact and fails the run on a mismatch <!-- VERIFY: build it first --> |
@@ -89,7 +95,7 @@ A `service_id` combines the origin airport, destination airport and airline IDs.
 
 ## How each layer works
 
-### Bronze: three sources, one landing zone
+### Bronze: three systems, one landing zone
 
 Azure can't reach into a private network, so a self-hosted integration runtime runs inside it, reads the files and calls out to Azure over port 443. Opening inbound access to the network was the alternative, and the reason not to.
 
@@ -99,14 +105,16 @@ Azure can't reach into a private network, so a self-hosted integration runtime r
 
 `parent_pipeline` orchestrates the Bronze layer only. It runs the on-prem, API and SQL ingestions as Execute Pipeline activities with *Wait on completion* on. Without it, a step counts as done when its child pipeline starts, not when it finishes.
 
+<!-- REDRAW after the new run: the bar labels show the durations of the 2 December run -->
 <p align="center">
-  <img src="docs/bronze-run-order.png" width="80%" alt="Wait on completion on: on-prem (1m 22s), API (26s) and SQL (55s) run one after another and the alert follows once all three have landed. Wait on completion off: all four start together and the alert goes out before the data lands">
+  <img src="docs/bronze-run-order.png" width="80%" alt="Wait on completion on: on-prem, API and SQL ingestion run one after another and the alert follows once all three have landed. Wait on completion off: all four start together and the alert goes out before the data lands">
 </p>
 
 In the real run, each step starts when the previous one ends:
 
+<!-- REPLACE with a screenshot of the new parent_pipeline run -->
 <p align="center">
-  <img src="docs/bronze-parent-run.png" width="75%" alt="parent_pipeline run: Execute_onprem_ingestion, Execute_API, Execute_SQLtoDatalake and the Pipeline Alert Web activity all succeeded, each starting after the previous one finished">
+  <img src="docs/bronze-parent-run.png" width="75%" alt="parent_pipeline run: the on-prem, API and SQL Execute Pipeline activities and the Pipeline Alert Web activity all succeeded, each starting after the previous one finished">
 </p>
 
 ADF has no email activity, so after the last ingestion a Web activity posts the run details to a Logic App, which sends the email:
@@ -115,7 +123,7 @@ ADF has no email activity, so after the last ingestion a Web activity posts the 
   <img src="docs/bronze-alert.png" width="90%" alt="Logic App with an HTTP trigger and Send an email (V2), and the email it sends: pipeline parent_pipeline, status Succeeded, a blurred run ID and no error message">
 </p>
 
-The SQL ingestion is incremental: a Lookup reads the last load watermark, and the Copy activity pulls only bookings past it. <!-- VERIFY: watermark column and where the watermark is stored (bronze/monitor?) -->
+The SQL ingestion is incremental: a Lookup reads the last load watermark, and the Copy activity pulls only bookings past it. The first run moved {{batch1_bookings}} bookings; the second moved only the {{batch2_bookings}} added since. <!-- VERIFY: watermark column and where the watermark is stored (bronze/monitor?) -->
 
 ### Silver: a typed contract, upserted into Delta
 
@@ -127,18 +135,20 @@ The SQL ingestion is incremental: a Lookup reads the last load watermark, and th
 
 | Rule | Found in Bronze | Enforced in Silver |
 |---|---|---|
-| Integer keys | `passenger_id`, `flight_id` and `airline_id` arrived as strings, `airport_id` as a 16-bit integer | every key is an integer, so each Gold join compares integer to integer |
-| One country casing | airlines used upper case (`USA`, `HONG KONG`); airports and passengers used title case | one casing across all dimensions |
-| Trimmed text | no padded values in this load | every string column trimmed, so a padded key can't split a group later |
-| No duplicate columns | `DimPassenger` carried `first_name2` and `last_name2` | both dropped |
+| Integer keys | `passenger_id`, `flight_id` and `airline_id` arrive as text, `airport_id` as a 16-bit integer | every key is an integer, so each Gold join compares integer to integer |
+| One country casing | airlines use upper case (`USA`, `HONG KONG`); airports and travellers use title case | one casing across all dimensions |
+| Trimmed text | {{padded_values}} values with leading or trailing spaces | every text column trimmed, so a padded name can't split a group |
+| No duplicate columns | `DimPassenger` carries `first_name2` and `last_name2` | both dropped |
 
 A sink only inserts by default, so every rerun would duplicate rows. Alter Row marks each row for upsert, and the Delta sink matches it on the entity key, so a rerun updates rows in place.
 
+<!-- REDRAW after the new run: the boxes show 1,000 and 2,000 rows from the old data -->
 <p align="center">
-  <img src="docs/silver-upsert.png" width="85%" alt="Insert only: run 1 writes 1,000 rows and a rerun 2,000, every booking twice. Alter Row upsert on the key: run 1 and the rerun both hold 1,000 rows, updated in place">
+  <img src="docs/silver-upsert.png" width="85%" alt="Insert only: a rerun doubles the bookings table. Alter Row upsert on the key: the rerun keeps the same row count, updated in place">
 </p>
-<p align="center"><sub>The same rerun of the 1,000-row bookings table under both settings.</sub></p>
+<p align="center"><sub>The same rerun of the bookings table under both settings.</sub></p>
 
+<!-- REPLACE with a screenshot of the new SilverLayer run -->
 <p align="center">
   <img src="docs/silver-run.png" width="75%" alt="SilverLayer debug run: the SilverDataFlow activity succeeded">
 </p>
@@ -157,14 +167,14 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
   <img src="docs/gold-overwrite.png" width="80%" alt="Upsert on the service key: run 2 keeps stale service E next to new service F, six rows. Insert with overwrite: run 2 holds A, B, C, D and F, five rows rebuilt from Silver">
 </p>
 
-## Other decisions and their trade-offs
+## Design decisions
 
 | Decision | Chosen | Rejected | Why |
 |---|---|---|---|
-| Joins to dimensions | Left outer | Inner | The passenger and flight dimensions cover 8% and 10% of bookings; inner joins would keep 13 of 1,000 bookings (1.3% of revenue) |
-| Bookings without a profile | Keep and label | Drop | 91 of 100 passengers have no profile: they get `has_profile = false` and the name `Passenger <id>` |
+| Joins to dimensions | Left outer | Inner | {{orphan_bookings}} bookings ({{orphan_rev_pct}} of revenue) have no traveller profile; inner joins would drop them without a trace |
+| Bookings without a profile | Keep and label | Drop | {{no_profile_travellers}} travellers get `has_profile = false` and the name `Passenger <id>`, so their spend still counts |
 | Network totals | One-row aggregate with a synthetic key, broadcast into a custom join | Cross join on a constant `true()` | A custom join needs a column from each side; broadcasting the one-row side avoids a shuffle |
-| Ties in rankings | Ties share a rank: dense for routes and the network, standard for RFM | Row numbers, which break ties arbitrarily | Two services with the same revenue get the same rank. Row numbers appear only where one row must win: the top airline per passenger, tie-broken by revenue, bookings, then name |
+| Ties in rankings | Ties share a rank: dense for routes and the network, standard for RFM | Row numbers, which break ties arbitrarily | Two services with the same revenue get the same rank. Row numbers appear only where one row must win: the top airline per traveller, tie-broken by revenue, bookings, then name |
 | Proving correctness | Totals checked on the written Gold tables after each run | Step-by-step debug previews | Previews read a capped sample and timed out on the ranking steps; the validation data flow reads every row |
 
 ## Validation
@@ -177,13 +187,13 @@ A green run proves the pipeline finished, not that the numbers are right.
 
 | Table | Rows | Bookings | Revenue |
 |---|---:|---:|---:|
-| Silver `sqlsource` (fact) | 1,000 | 1,000 | 551,888 |
-| `BusinessViewFlights` | 609 | 1,000 | 551,888 |
-| `BusinessViewAirlines` | 10 | 1,000 | 551,888 |
-| `BusinessViewAirports` (departures) | 10 | 1,000 | 551,888 |
-| `BusinessViewPassengers` | 100 | 1,000 | 551,888 |
+| Silver `sqlsource` (fact) | {{bookings}} | {{bookings}} | {{revenue}} |
+| `BusinessViewFlights` | {{services}} | {{bookings}} | {{revenue}} |
+| `BusinessViewAirlines` | 10 | {{bookings}} | {{revenue}} |
+| `BusinessViewAirports` (departures) | 10 | {{bookings}} | {{revenue}} |
+| `BusinessViewPassengers` | {{passengers}} | {{bookings}} | {{revenue}} |
 
-<!-- After ValidateGold runs, add its framed screenshot here as docs/validation-run.png -->
+<!-- ADD the framed ValidateGold screenshot here as docs/validation-run.png -->
 
 ## Lessons from the build
 
@@ -203,6 +213,10 @@ A green run proves the pipeline finished, not that the numbers are right.
 
 This repository holds the README and the figures in `docs/`; the source files, the Delta tables and the factory itself stay in Azure.
 
+## About the data
+
+The bookings, travellers and flights are synthetic, generated for this project to behave like a real agency extract: home airlines dominate their hub routes, fares and flight times follow distance, demand follows the season, and a minority of frequent travellers carries most of the spend. The extract keeps the problems a real one has, text keys, mixed casing, padded values, duplicate columns and bookings without a traveller profile, so Silver has real work to do. Airline and airport names are real; every figure about them here comes from the synthetic data. The source files are not published.
+
 ## Security
 
 - No credentials, connection strings or data in this repository.
@@ -213,11 +227,9 @@ This repository holds the README and the figures in `docs/`; the source files, t
 - Orchestration and alerting cover Bronze only. Next: one master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer.
 - The alert fires on success only, so a failed ingestion stays silent until someone checks ADF Monitor.
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
-- The Pareto running total uses a window over the whole network, which runs on one partition: fine at 609 rows, the first step to rework at scale.
+- The Pareto running total uses a window over the whole network, which runs on one partition: fine at {{services}} services, the first step to rework at production scale.
 - Next builds, in order: Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
 
 ## Author
 
 **Roxani Kyritsi** · Analytics & BI · [LinkedIn](https://www.linkedin.com/in/VERIFY) · [GitHub](https://github.com/roxannekyr)
-
-<!-- If the dataset or the base design came from a course or tutorial, credit it here in one line. -->
