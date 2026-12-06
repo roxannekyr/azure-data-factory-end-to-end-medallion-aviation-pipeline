@@ -20,7 +20,7 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 - **Hybrid ingestion for Bronze Layer:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
 - **Alert for the Bronze layer:** when all three ingestions succeed, a Logic App emails the run details
 - **Silver Layer contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
-- **Gold Layer:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
+- **Gold layer:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
 
 
 ## What the Gold views answer
@@ -154,7 +154,7 @@ A sink only inserts by default, so every rerun would duplicate rows. Alter Row m
   <img src="docs/gold-dataflow.png" width="100%" alt="DataServing data flow canvas: dimension sources and the fact join into a conformed stream that branches into BusinessViewPassengers, BusinessViewFlights, BusinessViewAirports and BusinessViewAirlines, each ending in a Delta sink; a second airport source is aliased for the destination join">
 </p>
 
-The views are recomputed in full from Silver on every run, so each sink overwrites its table. <!-- VERIFY: true only once the four Gold sinks use Table action Overwrite --> If service E loses its only booking, for example when that booking moves to another airline and creates service F, an upsert keeps E with revenue that no longer exists in Silver, and the totals stop reconciling. Overwrite drops it.
+The views are recomputed in full from Silver on every run, so each sink overwrites its table. If service E loses its only booking, for example when that booking moves to another airline and creates service F, an upsert would keep E with revenue that no longer exists in Silver, and the totals would stop reconciling. Overwrite drops it.
 
 <p align="center">
   <img src="docs/gold-overwrite.png" width="80%" alt="Upsert on the service key: run 2 keeps stale service E next to new service F, six rows. Insert with overwrite: run 2 holds A, B, C, D and F, five rows rebuilt from Silver">
@@ -208,7 +208,5 @@ This repository holds the README and the figures in `docs/`; the source files, t
 | Silver | Dedup on the entity key before the upsert, plus audit columns `load_ts`, `source_file` and `pipeline_run_id` | A Delta merge fails if two source rows match the same key; the audit columns give lineage |
 | Silver | Change data capture in the data flow sources | Each run reads only new or changed Bronze files, so the load is incremental end to end |
 | Silver | SCD Type 2 on `DimAirline`: surrogate key plus `valid_from`, `valid_to` and `is_current`, shown with a second file that changes one airline's country | Keeps history instead of overwriting it |
-| Gold | Overwrite the aggregated marts on every run; merge only the star schema tables | Stops stale rows from surviving a recompute |
 | Gold | A star schema: `fact_bookings` at booking grain with surrogate keys, plus `dim_airline`, `dim_airport` (used twice, for origin and destination), `dim_passenger` and a generated `dim_date`, each with a -1 "Unknown" row so the fact keeps every booking | Power BI can then answer new questions, by date too, without a new data flow |
 | Gold | The Power BI report: DAX measures on the star schema, with the four views as executive summaries | The intended consumer in the architecture |
-| Gold | Start the RFM branch from the fact source instead of the joined stream, and publish stage timings before and after | Less recomputation in the ranking branch, with timings as proof |
