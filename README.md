@@ -18,7 +18,7 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 ## At a glance
 
 - **Hybrid ingestion for Bronze Layer:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
-- **Alert for Bronze Layer:** after the last Bronze ingestion, a Logic App emails the run status
+- **Alert for the Bronze layer:** when all three ingestions succeed, a Logic App emails the run details
 - **Silver Layer contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
 - **Gold Layer:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
 
@@ -76,7 +76,7 @@ Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic m
 | `parent_pipeline` | Pipeline | Runs the three ingestion pipelines in order, then the Bronze alert |
 | `onprem_ingestion` | Pipeline | Copies the on-prem files through the self-hosted integration runtime |
 | `API_ingestion` | Pipeline | Pulls the airports JSON from the REST API |
-| `SQLtoDatalakeIncremental` | Pipeline | Copies bookings added since the last load from Azure SQL <!-- VERIFY: exact pipeline name after the rename --> |
+| `SQLtoDatalakeIncremental` | Pipeline | Copies bookings added since the last load from Azure SQL |
 | `SilverLayer` | Pipeline | Runs the `DataTransformation` data flow |
 | `GoldLayer` | Pipeline | Runs the `DataServing` data flow |
 | `helper_pipeline_for_dynamic_mapping` | Helper pseudo-pipeline | Supports the dynamic mapping in the Bronze ingestion run by `parent_pipeline` |
@@ -106,13 +106,15 @@ In the real run, each step starts when the previous one ends:
   <img src="docs/bronze-parent-run.png" width="75%" alt="parent_pipeline run: Execute_onprem_ingestion, Execute_API, Execute_SQLtoDatalake and the Pipeline Alert Web activity all succeeded, each starting after the previous one finished">
 </p>
 
+<p align="center"><sub>Run from 2 December 2026, before SQLtoDatalake was renamed SQLtoDatalakeIncremental.</sub></p>
+
 ADF has no email activity, so after the last ingestion a Web activity posts the run details to a Logic App, which sends the email:
 
 <p align="center">
   <img src="docs/bronze-alert.png" width="90%" alt="Logic App with an HTTP trigger and Send an email (V2), and the email it sends: pipeline parent_pipeline, status Succeeded, a blurred run ID and no error message">
 </p>
 
-The SQL ingestion is incremental. The watermark lives in `bronze/monitor/lastload/lastload.json`: a Lookup reads it, the Copy activity pulls only the bookings past it, and the run then writes the newest value back. `empty.json` is the empty source that write-back copies from, since a Copy activity always needs a source. <!-- VERIFY: confirm the write-back and what empty.json does -->
+The SQL ingestion is incremental. The watermark lives in `bronze/monitor/lastload/lastload.json`: a Lookup reads it, the Copy activity pulls only the bookings past it, and the run then writes the newest value back. `empty.json` is the empty source that write-back copies from, since a Copy activity always needs a source.
 
 <p align="center">
   <img src="docs/bronze-watermark.png" width="60%" alt="Two files in bronze/monitor: lastload.json in the lastload folder, last modified 6/12/2026, and empty.json in the emptyjson folder, last modified 1/12/2026">
@@ -179,6 +181,8 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 
 **The alert of Bronze Layer for the logic app fires on success only but it has a try catch logic so a failed ingestion doesn't stay silent**.
 
+**Bronze | A failure alert:** Upon Failure and Upon Skip paths from the last ingestion step to a second Web activity that calls the same Logic App. A failure upstream skips every later step, so one alert on the last step catches any failed ingestion.
+  
 ## Azure resources and run order
 
 - ADLS Gen2 storage account with the `bronze`, `silver` and `gold` containers
@@ -192,6 +196,7 @@ This repository holds the README and the figures in `docs/`; the source files, t
 ## Limitations and next steps
 
 - Orchestration and alerting cover Bronze only. Next: one master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer.
+- The Bronze alert sits on the success path only. If an ingestion fails, the later steps and the alert are skipped, so the failure shows only in ADF Monitor.
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
 - The Pareto running total uses a window over the whole network, which runs on one partition which is working for a small dataset but needs rework for at scale data.
 - Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
