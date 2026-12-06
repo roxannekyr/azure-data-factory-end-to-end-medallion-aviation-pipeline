@@ -41,7 +41,7 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 - Platinum passengers are 21% of passengers and bring 32.0% of revenue, and loyalty is weak: no passenger gives a single airline more than 70% of their spend.
 
 > [!NOTE]
-> The bookings are sample data with evenly spread demand, so low concentration is the expected result. On production data the same views would show where concentration sits.
+> The bookings are a synthetic, AI-generated sample with evenly spread demand, so low concentration is the expected result here. The questions behind the views are real ones. US antitrust authorities assess airline competition route by route: in 2023 the Justice Department [challenged JetBlue's purchase of Spirit](https://www.justice.gov/opa/pr/justice-department-sues-block-jetblue-s-proposed-acquisition-spirit) over dozens of highly concentrated routes. Corporate travel buyers negotiate airline discounts on the same basis, against the share of their travel each airline wins on each city pair. On production data, these views would show where that concentration sits.
 
 **Sample output: the five highest-revenue services**
 
