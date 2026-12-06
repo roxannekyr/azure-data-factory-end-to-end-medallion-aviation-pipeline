@@ -177,8 +177,6 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 
 **Data previews timed out on chained full-dataset ranks.** Each preview recomputes the whole upstream lineage, and a 16-core debug cluster still took 7 to 8 minutes. Each change is now tested with a full pipeline debug run instead of step previews.
 
-**The first SQL read after an idle period timed out.** The serverless Azure SQL database auto-pauses, and the first connection fails while it resumes. A retry policy on the SQL activities, 2 retries 60 seconds apart, absorbs the wake-up. <!-- VERIFY: keep this line only once the retries are set -->
-
 ## Azure resources and run order
 
 - ADLS Gen2 storage account with the `bronze`, `silver` and `gold` containers
@@ -201,9 +199,3 @@ This repository holds the README and the figures in `docs/`; the source files, t
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
 - The Pareto running total uses a window over the whole network, which runs on one partition: fine at 609 rows, the first step to rework at scale.
 - Next builds, in order: a validation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
-
-## Author
-
-**Roxani Kyritsi** · Analytics & BI · [LinkedIn](https://www.linkedin.com/in/VERIFY) · [GitHub](https://github.com/roxannekyr)
-
-<!-- If the dataset or the base design came from a course or tutorial, credit it here in one line. -->
