@@ -179,8 +179,6 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 
 **Data previews timed out on chained full-dataset ranks.** Each preview recomputes the whole upstream lineage, and a 16-core debug cluster still took 7 to 8 minutes. Each change is now tested with a full pipeline debug run instead of step previews.
 
-**The alert of Bronze Layer for the logic app fires on success only but it has a try catch logic so a failed ingestion doesn't stay silent**.
-
 **Bronze | A failure alert:** Upon Failure and Upon Skip paths from the last ingestion step to a second Web activity that calls the same Logic App. A failure upstream skips every later step, so one alert on the last step catches any failed ingestion.
   
 ## Azure resources and run order
@@ -193,10 +191,27 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 
 This repository holds the README and the figures in `docs/`; the source files, the Delta tables and the factory itself stay in Azure.
 
-## Limitations and next steps
+## Limitations 
 
 - Orchestration and alerting cover Bronze only. Next: one master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer.
 - The Bronze alert sits on the success path only. If an ingestion fails, the later steps and the alert are skipped, so the failure shows only in ADF Monitor.
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
 - The Pareto running total uses a window over the whole network, which runs on one partition which is working for a small dataset but needs rework for at scale data.
-- Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
+
+**Next steps**
+
+| Layer | Next step | Why |
+|---|---|---|
+| Bronze | A failure alert: Upon Failure and Upon Skip paths from the last ingestion step to a second Web activity that calls the same Logic App | A failure upstream skips every later step, so one alert on the last step catches any failed ingestion |
+| Orchestration | One master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer | One trigger and one alert path for the whole run |
+| Validation | A `GoldValidation` data flow that reconciles every Gold view to Silver after each run | Makes the manual pre-sink checks automatic |
+| Silver | Assert-based data quality rules with a quarantine sink | Bad rows are set aside with a reason instead of flowing into Gold |
+| Silver | Dedup on the entity key before the upsert, plus audit columns `load_ts`, `source_file` and `pipeline_run_id` | A Delta merge fails if two source rows match the same key; the audit columns give lineage |
+| Silver | Change data capture in the data flow sources | Each run reads only new or changed Bronze files, so the load is incremental end to end |
+| Silver | SCD Type 2 on `DimAirline`: surrogate key plus `valid_from`, `valid_to` and `is_current`, shown with a second file that changes one airline's country | Keeps history instead of overwriting it |
+| Gold | Overwrite the aggregated marts on every run; merge only the star schema tables | Stops stale rows from surviving a recompute |
+| Gold | A star schema: `fact_bookings` at booking grain with surrogate keys, plus `dim_airline`, `dim_airport` (used twice, for origin and destination), `dim_passenger` and a generated `dim_date`, each with a -1 "Unknown" row so the fact keeps every booking | Power BI can then answer new questions, by date too, without a new data flow |
+| Gold | The Power BI report: DAX measures on the star schema, with the four views as executive summaries | The intended consumer in the architecture |
+| Gold | Start the RFM branch from the fact source instead of the joined stream, and publish stage timings before and after | Less recomputation in the ranking branch, with timings as proof |
+
+## Author
