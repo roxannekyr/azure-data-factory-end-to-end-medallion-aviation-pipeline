@@ -17,10 +17,10 @@ Airline bookings arrive from three places: files on a private network, an Azure 
  
 ## At a glance
  
-- **Hybrid ingestion:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
-- ***Alerting:*** after the last Bronze ingestion, a Logic App emails the run status
-- **Silver contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
-- **Gold:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
+- **Hybrid ingestion:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API.
+- **Bronze Layer Alert:** after the last Bronze ingestion, a Logic App emails the run status
+- **Silver Layer contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
+- **Gold Layer:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
  
 ## What the Gold views answer
  
