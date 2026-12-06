@@ -106,7 +106,7 @@ In the real run, each step starts when the previous one ends:
   <img src="docs/bronze-parent-run.png" width="75%" alt="parent_pipeline run: Execute_onprem_ingestion, Execute_API, Execute_SQLtoDatalake and the Pipeline Alert Web activity all succeeded, each starting after the previous one finished">
 </p>
 
-<p align="center"><sub>Run from 2 December 2026, before SQLtoDatalake was renamed SQLtoDatalakeIncremental.</sub></p>
+Documentation picture was taken before SQLtoDatalake was renamed SQLtoDatalakeIncremental.
 
 ADF has no email activity, so after the last ingestion a Web activity posts the run details to a Logic App, which sends the email:
 
