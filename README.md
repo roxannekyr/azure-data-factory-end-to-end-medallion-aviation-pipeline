@@ -169,13 +169,15 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
 
 ## Validation
 
-Every transformation was checked in data flow debug while it was built: Inspect for column count and types, and data preview spot checks of the values, such as the route ranks on Beijing to Dubai. Validation stops there for now: automated reconciliation of Gold against Silver is the first item under next steps.
+Every transformation was checked in data flow debug while it was built: Inspect for column count and types, and data preview spot checks of the values.
 
 ## Lessons from the build
 
 **Columns that looked right failed the Delta sink.** The sink rejected `airport_id`, `frequency` and `frequency_score` with DF-SINK-005. The names carried trailing spaces that the designer doesn't show; the data flow script does, as `{airport_id }`. Renaming them in the Select's *Name as* field fixed it, and columns are now picked from the expression builder's schema list instead of typed.
 
 **Data previews timed out on chained full-dataset ranks.** Each preview recomputes the whole upstream lineage, and a 16-core debug cluster still took 7 to 8 minutes. Each change is now tested with a full pipeline debug run instead of step previews.
+
+**The alert of Bronze Layer for the logic app fires on success only but it has a try catch logic so a failed ingestion doesn't stay silent**.
 
 ## Azure resources and run order
 
@@ -187,15 +189,9 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 
 This repository holds the README and the figures in `docs/`; the source files, the Delta tables and the factory itself stay in Azure.
 
-## Security
-
-- No credentials, connection strings or data in this repository.
-- Screenshots blur run IDs, the storage account and server names.
-
 ## Limitations and next steps
 
 - Orchestration and alerting cover Bronze only. Next: one master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer.
-- The alert fires on success only, so a failed ingestion stays silent until someone checks ADF Monitor.
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
-- The Pareto running total uses a window over the whole network, which runs on one partition: fine at 609 rows, the first step to rework at scale.
-- Next builds, in order: a validation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
+- The Pareto running total uses a window over the whole network, which runs on one partition which is working for a small dataset but needs rework for at scale data.
+- Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
