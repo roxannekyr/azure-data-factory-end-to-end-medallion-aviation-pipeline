@@ -197,6 +197,7 @@ This repository holds the README and the figures in `docs/`; the source files, t
 - The Bronze alert sits on the success path only. If an ingestion fails, the later steps and the alert are skipped, so the failure shows only in ADF Monitor.
 - Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
 - The Pareto running total uses a window over the whole network, which runs on one partition which is working for a small dataset but needs rework for at scale data.
+- Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
 
 **Next steps**
 
