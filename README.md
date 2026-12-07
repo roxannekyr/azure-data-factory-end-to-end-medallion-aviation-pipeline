@@ -145,7 +145,7 @@ A sink only inserts by default, so every rerun would duplicate rows. Alter Row m
   <img src="docs/silver-run.png" width="75%" alt="SilverLayer debug run: the SilverDataFlow activity succeeded">
 </p>
 
-### Gold: one conformed stream, four aggregate data marts: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
+### Gold: one conformed stream, four aggregate data marts.
 
 `GoldLayer` runs the `DataServing` mapping data flow. The bookings fact joins all four dimensions (airports twice, for origin and destination) with left outer joins into one conformed stream, which branches into the four views. Each Gold view is an aggregate data mart: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
 
@@ -171,7 +171,7 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
 ## Validation
 
 Every transformation was checked in data flow debug while it was built: Inspect for column count and types, and data preview spot checks of the values.
-+At the end of every Gold branch, the Select just before the sink was checked against the Silver fact for row count, total bookings and total revenue:
+At the end of every Gold branch, the Select just before the sink was checked against the Silver fact for row count, total bookings and total revenue:
 
 | Table | Rows | Bookings | Revenue |
 |---|---:|---:|---:|
@@ -186,7 +186,7 @@ Every transformation was checked in data flow debug while it was built: Inspect 
 **Columns that looked right failed the Delta sink.** The sink rejected `airport_id`, `frequency` and `frequency_score` with DF-SINK-005. The names carried trailing spaces that the designer doesn't show; the data flow script does, as `{airport_id }`. Renaming them in the Select's *Name as* field fixed it, and columns are now picked from the expression builder's schema list instead of typed.
 
 **Data previews timed out on chained full-dataset ranks.** Each preview recomputes the whole upstream lineage, and a 16-core debug cluster still took 7 to 8 minutes. Each change is now tested with a full pipeline debug run instead of step previews.
-  
+
 ## Azure resources and run order
 
 - ADLS Gen2 storage account with the `bronze`, `silver` and `gold` containers
@@ -203,7 +203,6 @@ This repository holds the README and the figures in `docs/`; the source files, t
 - The Bronze alert sits on the success path only. If an ingestion fails, the later steps and the alert are skipped, so the failure shows only in ADF Monitor.
 - Source deletes don't propagate: the incremental load reads only bookings past the watermark, and Silver upserts never delete.
 - The Pareto running total uses a window over the whole network, so it runs on one partition: fine at 609 services, but it needs reworking at production scale.
-- Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
 
 | Layer | Next step | Why |
 |---|---|---|
