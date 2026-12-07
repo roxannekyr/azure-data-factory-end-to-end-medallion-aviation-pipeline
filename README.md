@@ -172,22 +172,20 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
 
 Every transformation was checked in data flow debug while it was built: Inspect for column count and types, and data preview spot checks of the values.
 +At the end of every Gold branch, the Select just before the sink was checked against the Silver fact for row count, total bookings and total revenue:
-+
-+| Table | Rows | Bookings | Revenue |
-+|---|---:|---:|---:|
-+| Silver `sqlsource` (fact) | 1,000 | 1,000 | 551,888 |
-+| `BusinessViewFlights` | 609 | 1,000 | 551,888 |
-+| `BusinessViewAirlines` | 10 | 1,000 | 551,888 |
-+| `BusinessViewAirports` (departures) | 10 | 1,000 | 551,888 |
-+| `BusinessViewPassengers` | 100 | 1,000 | 551,888 |
-+
+
+| Table | Rows | Bookings | Revenue |
+|---|---:|---:|---:|
+| Silver `sqlsource` (fact) | 1,000 | 1,000 | 551,888 |
+| `BusinessViewFlights` | 609 | 1,000 | 551,888 |
+| `BusinessViewAirlines` | 10 | 1,000 | 551,888 |
+| `BusinessViewAirports` (departures) | 10 | 1,000 | 551,888 |
+| `BusinessViewPassengers` | 100 | 1,000 | 551,888 |
+
 ## Lessons from the build
 
 **Columns that looked right failed the Delta sink.** The sink rejected `airport_id`, `frequency` and `frequency_score` with DF-SINK-005. The names carried trailing spaces that the designer doesn't show; the data flow script does, as `{airport_id }`. Renaming them in the Select's *Name as* field fixed it, and columns are now picked from the expression builder's schema list instead of typed.
 
 **Data previews timed out on chained full-dataset ranks.** Each preview recomputes the whole upstream lineage, and a 16-core debug cluster still took 7 to 8 minutes. Each change is now tested with a full pipeline debug run instead of step previews.
-
-**Bronze | A failure alert:** Upon Failure and Upon Skip paths from the last ingestion step to a second Web activity that calls the same Logic App. A failure upstream skips every later step, so one alert on the last step catches any failed ingestion.
   
 ## Azure resources and run order
 
@@ -201,10 +199,10 @@ This repository holds the README and the figures in `docs/`; the source files, t
 
 ## Limitations and next steps
 
-- Orchestration and alerting cover Bronze only. Next: one master pipeline that chains Bronze, Silver and Gold, with a failure alert on every layer.
+- Orchestration and alerting cover Bronze only: Silver and Gold start as separate pipelines.
 - The Bronze alert sits on the success path only. If an ingestion fails, the later steps and the alert are skipped, so the failure shows only in ADF Monitor.
-- Source deletes don't propagate: the watermark load sees new and changed bookings, and Silver upserts never delete.
-- The Pareto running total uses a window over the whole network, which runs on one partition which is working for a small dataset but needs rework for at scale data.
+- Source deletes don't propagate: the incremental load reads only bookings past the watermark, and Silver upserts never delete.
+- The Pareto running total uses a window over the whole network, so it runs on one partition: fine at 609 services, but it needs reworking at production scale.
 - Next builds, in order: an automated GoldValidation data flow that reconciles every Gold view to Silver after each run, Assert-based data quality rules in Silver with a quarantine sink, then a star schema in Gold with the Power BI report.
 
 | Layer | Next step | Why |
