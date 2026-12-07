@@ -165,7 +165,7 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
 |---|---|---|---|
 | Joins to dimensions | Left outer | Inner | The passenger and flight dimensions cover 8% and 10% of bookings; inner joins would keep 13 of 1,000 bookings (1.3% of revenue) |
 | Bookings without a profile | Keep and label | Drop | 91 of 100 passengers have no profile: they get `has_profile = false` and the name `Passenger <id>` |
-| Network totals | One-row aggregate with a synthetic key, broadcast into a custom join | Cross join on a constant `true()` | A custom join needs a column from each side; broadcasting the one-row side avoids a shuffle |
+| Network totals | One-row aggregate joined back on a synthetic key, with the one-row side broadcast | Custom cross join on `true()` | Microsoft recommends a column from each side of a custom join, because a literal condition runs as a full cartesian product. The broadcast stops the constant key from sending every row to one partition. The Airlines view still joins its 10 rows on `true()`: same result, and aligning it is under next steps |
 | Ties in rankings | Ties share a rank: dense for routes and the network, standard for RFM | Row numbers, which break ties arbitrarily | Two services with the same revenue get the same rank. Row numbers appear only where one row must win: the top airline per passenger, tie-broken by revenue, bookings, then name |
 
 ## Validation
@@ -207,5 +207,7 @@ This repository holds the README and the figures in `docs/`; the source files, t
 | Silver | Dedup on the entity key before the upsert, plus audit columns `load_ts`, `source_file` and `pipeline_run_id` | A Delta merge fails if two source rows match the same key; the audit columns give lineage |
 | Silver | Change data capture in the data flow sources | Each run reads only new or changed Bronze files, so the load is incremental end to end |
 | Silver | SCD Type 2 on `DimAirline`: surrogate key plus `valid_from`, `valid_to` and `is_current`, shown with a second file that changes one airline's country | Keeps history instead of overwriting it |
+| Gold | Switch the Airlines totals join from `true()` to the synthetic key with the one-row side broadcast, as in Flights and Passengers | One pattern for every totals join, as the trade-off table states |
 | Gold | A star schema: `fact_bookings` at booking grain with surrogate keys, plus `dim_airline`, `dim_airport` (used twice, for origin and destination), `dim_passenger` and a generated `dim_date`, each with a -1 "Unknown" row so the fact keeps every booking | Power BI can then answer new questions, by date too, without a new data flow |
 | Gold | The Power BI report: DAX measures on the star schema, with the four views as executive summaries | The intended consumer in the architecture |
+
