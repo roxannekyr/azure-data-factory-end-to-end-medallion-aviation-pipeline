@@ -197,6 +197,7 @@ At the end of every Gold branch, the Select just before the sink was checked aga
 
 This repository holds the README and the figures in `docs/`; the source files, the Delta tables and the factory itself stay in Azure.
 
+<!--
 ## Limitations and next steps
 
 - Orchestration and alerting cover Bronze only: Silver and Gold start as separate pipelines.
@@ -217,3 +218,4 @@ This repository holds the README and the figures in `docs/`; the source files, t
 | Gold | A star schema: `fact_bookings` at booking grain with surrogate keys, plus `dim_airline`, `dim_airport` (used twice, for origin and destination), `dim_passenger` and a generated `dim_date`, each with a -1 "Unknown" row so the fact keeps every booking | Power BI can then answer new questions, by date too, without a new data flow |
 | Gold | The Power BI report: DAX measures on the star schema, with the four views as executive summaries | The intended consumer in the architecture |
 
+-->
