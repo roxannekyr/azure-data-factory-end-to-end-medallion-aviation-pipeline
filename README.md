@@ -34,8 +34,7 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 
 **What the data says**
 
-- Revenue is spread thin: it takes 353 of 609 services (58%) to reach 80% of revenue, and no airline holds more than 12.2% of the market.
-- Revenue and route leadership diverge: Delta Airlines leads 14 of 90 routes, more than any other airline, while Air France earns the most revenue and leads 9.
+- Revenue is spread thin: the top 353 of 609 services (58%) make up the first 80% of revenue, and no airline holds more than 12.2% of the market.
 - Route concentration varies more than threefold: HHI runs from 1,132 on Sydney to London (10 carriers) to 3,934 on Tokyo to Paris (3 carriers).
 - No airline dominates an airport: the highest airline share at any airport is 18.2%, Emirates at New York.
 - Platinum passengers are 21% of passengers and bring 32.0% of revenue, and loyalty is weak: no passenger gives a single airline more than 70% of their spend.
