@@ -13,13 +13,13 @@ Airline bookings arrive from three places: files on a private network, an Azure 
 <p align="center">
   <img src="docs/architecture.png" width="100%" alt="Architecture: on-prem files through a self-hosted integration runtime, Azure SQL and a REST API land in Bronze on ADLS Gen2; a mapping data flow upserts them into Silver as Delta; joins, aggregates and window ranks build four Gold business views for Power BI; parent_pipeline orchestrates the Bronze ingestion and calls a Logic App email alert on success">
 </p>
-<p align="center"><sub>parent_pipeline orchestrates the Bronze ingestion only; SilverLayer and GoldLayer run as their own pipelines. Power BI is the intended consumer, and the report is the next build.</sub></p>
+<p align="center"><sub>parent_pipeline orchestrates the Bronze ingestion only; SilverLayer and GoldLayer run as their own pipelines. Power BI is the intended consumer; the report is under next steps.</sub></p>
 
 ## At a glance
 
-- **Hybrid ingestion for Bronze Layer:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
+- **Hybrid ingestion for the Bronze layer:** on-prem files through a self-hosted integration runtime, bookings copied incrementally from Azure SQL, airports from a REST API
 - **Alert for the Bronze layer:** when all three ingestions succeed, a Logic App emails the run details
-- **Silver Layer contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
+- **Silver layer contract:** one fact and four dimensions with integer keys, trimmed text and one country casing, upserted into Delta so a rerun updates rows instead of duplicating them
 - **Gold layer:** four views at four grains (609 services, 10 airlines, 10 airports, 100 passengers), rebuilt from Silver on every run
 
 
@@ -68,7 +68,7 @@ A `service_id` combines the origin airport, destination airport and airline IDs.
 
 ### Factory inventory
 
-Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic mapping in the Bronze ingestion that parent_pipeline runs. Around them sit two mapping data flows (one each for Silver and Gold) and 14 datasets. One Logic App, created for the Bronze layer, sends the ingestion alert.
+Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic mapping in the Bronze ingestion that `parent_pipeline` runs. Around them sit two mapping data flows (one each for Silver and Gold) and 14 datasets. One Logic App, created for the Bronze layer, sends the ingestion alert.
 
 | Item | Type | Role |
 |---|---|---|
@@ -87,7 +87,7 @@ Six pipelines do the work, and one helper pseudo-pipeline supports the dynamic m
 
 ### Bronze: three sources, one landing zone
 
-Azure can't reach into a private network, so a self-hosted integration runtime runs inside it, reads the files and calls out to Azure over port 443. Opening inbound access to the network was the alternative, and the reason not to.
+Azure can't reach into a private network, so a self-hosted integration runtime runs inside it, reads the files and calls out to Azure over port 443. Nothing in Azure has to reach in, so no inbound port is opened on the private network.
 
 <p align="center">
   <img src="docs/bronze-on-prem-shir.png" width="80%" alt="Private network: the self-hosted integration runtime reads the on-prem files and calls out to Azure Data Factory over port 443, then lands the files in Bronze on ADLS Gen2; Azure Data Factory cannot reach into the network">
@@ -145,12 +145,12 @@ A sink only inserts by default, so every rerun would duplicate rows. Alter Row m
   <img src="docs/silver-run.png" width="75%" alt="SilverLayer debug run: the SilverDataFlow activity succeeded">
 </p>
 
-### Gold: Each Gold view is an aggregate data mart: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
+### Gold: one conformed stream, four aggregate data marts: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
 
-`GoldLayer` runs the `DataServing` mapping data flow. The bookings fact joins all five dimensions with left outer joins into one conformed stream, which branches into the four views.
+`GoldLayer` runs the `DataServing` mapping data flow. The bookings fact joins all four dimensions (airports twice, for origin and destination) with left outer joins into one conformed stream, which branches into the four views. Each Gold view is an aggregate data mart: a subject-specific table built for one business question and already summarised to one grain (service, airline, airport or passenger).
 
 <p align="center">
-  <img src="docs/gold-dataflow.png" width="100%" alt="DataServing data flow canvas: dimension sources and the fact join into a conformed stream that branches into BusinessViewPassengers, BusinessViewFlights, BusinessViewAirports and BusinessViewAirlines, each ending in a Delta sink; a second airport source is aliased for the destination join">
+  <img src="docs/gold-dataflow.png" width="100%" alt="DataServing data flow canvas: dimension sources and the fact join into a conformed stream that branches into BusinessViewPassengers, BusinessViewFlights, BusinessViewAirports and BusinessViewAirlines, each ending in a Delta sink; the airport source is aliased with a Select for the destination join">
 </p>
 
 The views are recomputed in full from Silver on every run, so each sink overwrites its table. If service E loses its only booking, for example when that booking moves to another airline and creates service F, an upsert would keep E with revenue that no longer exists in Silver, and the totals would stop reconciling. Overwrite drops it.
@@ -171,7 +171,16 @@ The views are recomputed in full from Silver on every run, so each sink overwrit
 ## Validation
 
 Every transformation was checked in data flow debug while it was built: Inspect for column count and types, and data preview spot checks of the values.
-
++At the end of every Gold branch, the Select just before the sink was checked against the Silver fact for row count, total bookings and total revenue:
++
++| Table | Rows | Bookings | Revenue |
++|---|---:|---:|---:|
++| Silver `sqlsource` (fact) | 1,000 | 1,000 | 551,888 |
++| `BusinessViewFlights` | 609 | 1,000 | 551,888 |
++| `BusinessViewAirlines` | 10 | 1,000 | 551,888 |
++| `BusinessViewAirports` (departures) | 10 | 1,000 | 551,888 |
++| `BusinessViewPassengers` | 100 | 1,000 | 551,888 |
++
 ## Lessons from the build
 
 **Columns that looked right failed the Delta sink.** The sink rejected `airport_id`, `frequency` and `frequency_score` with DF-SINK-005. The names carried trailing spaces that the designer doesn't show; the data flow script does, as `{airport_id }`. Renaming them in the Select's *Name as* field fixed it, and columns are now picked from the expression builder's schema list instead of typed.
